@@ -17,6 +17,7 @@ import { YOI_SHOW } from './yoiart.js';
 import { createPost } from './post.js';
 import { PusherAudio } from './audio.js';
 import { loadFonts } from './lettering.js';
+import { step, finish, setSerial, waiting, marks } from './loading.js';
 import { FleetView } from './ship.js';
 import { LaneCoins } from './lane.js';
 import { buildCenter, buildFallsGate, CenterOverlay, CENTER_SHOW, ZV } from './centerview.js';
@@ -24,7 +25,9 @@ import { CENTER_DISH } from './croon.js';
 import { sjpWord, coinsSprite, plusSprite, missPlate, prewarmCenterArt } from './centerart.js';
 
 // 描き文字に使う書体を先に読む（絵はすべて、このあと canvas に描く）
+waiting.mainRead();
 await loadFonts();
+await step('read', 0);
 
 const ENV_LAYER = 4; // 映り込みの撮影にだけ写すもの（天井の灯りの強い面。目には、控えめな面を別に見せる）
 const COIN_LAYER = 1; // メダルとオーブとガラス（映り込みの撮影には写さない）
@@ -37,6 +40,9 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
 // 確認用：?size=1920x1080 で描画の大きさを固定できる
 const fixedSize = (params.get('size') || '').split('x').map(Number);
 const viewSize = () => (fixedSize.length === 2 && fixedSize[0] > 0 ? fixedSize : [window.innerWidth, window.innerHeight]);
+const parallel = renderer.extensions.has('KHR_parallel_shader_compile'); // シェーダーを並列で作れるか
+setSerial(!parallel);
+renderer.debug.checkShaderErrors = params.has('shadercheck'); // シェーダーの間違いを調べる処理は、読み込みを 1 秒ほど遅くする。シェーダーを直したときは ?shadercheck で確かめる
 renderer.setSize(...viewSize(), false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -61,6 +67,7 @@ const roomCubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatT
 }
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = pmrem.fromCubemap(roomCubeRT.texture);
+await step('room', 0.06);
 scene.environment = envRT.texture;
 // 台の中から周りを撮る環境マップ（ぼかしてメダルの映り込みに、そのままガラスの映り込みに使う）
 const envCubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
@@ -74,6 +81,7 @@ const lcdGlassMat = glassMaterial(roomCubeRT.texture, { gain: 0.2, lod: 5.0, sme
 // ---- 液晶の映像 ----
 const screen = new SlotScreen(renderer, { width: 1024, height: 512 });
 const sideScreens = [new SlotScreen(renderer, { width: 512, height: 256, attract: true, seed: 3 }), new SlotScreen(renderer, { width: 512, height: 256, attract: true, seed: 8 })];
+await step('screens', 0.07);
 
 // ---- 自分の席 ----
 const occlusion = new HeightOcclusion(renderer);
@@ -82,6 +90,7 @@ const coins = new Coins(renderer, occlusion);
 coins.mesh.layers.set(COIN_LAYER);
 coins.mesh.layers.enable(OCC_LAYER);
 scene.add(coins.mesh);
+await step('coins', 0.11);
 
 const cab = buildStation(renderer, occlusion, { screenTexture: screen.texture, sideGlassMat, lcdGlassMat, seatNo: L.SEAT_NO, lightLayers: { env: ENV_LAYER, view: COIN_LAYER } });
 scene.add(cab.root);
@@ -89,6 +98,7 @@ for (const g of [...cab.sideGlass, cab.lcd.glass]) g.layers.set(COIN_LAYER);
 const glass = buildFrontGlass(frontGlassMat);
 glass.layers.set(COIN_LAYER);
 scene.add(glass);
+await step('station', 0.14);
 
 
 
@@ -98,11 +108,13 @@ const fleet = new FleetView(renderer, { coinTex: coins.tex, route: shipRoute() }
 // 船団は、メダルと同じ層に置く（映り込みの撮影には写さない。描く回数を増やさないため）
 fleet.group.traverse((ob) => { if (ob.isMesh) ob.layers.set(COIN_LAYER); });
 scene.add(fleet.group);
+scene.add(fleet.glow, fleet.light); // 灯りは船団と別に置く。鏡で船団を隠すときに灯りの数が変わると、鏡のためだけに全部のシェーダーを作り直すことになる
 
 // ---- 投入レーンの上を滑っているメダル ----
 const laneCoins = new LaneCoins(coins.tex);
 laneCoins.mesh.layers.set(COIN_LAYER);
 scene.add(laneCoins.mesh);
+await step('fleet', 0.16);
 
 // 操作部の受け皿に出てきたメダル（飾り。動かない）
 {
@@ -127,6 +139,7 @@ scene.add(laneCoins.mesh);
 // ---- 六角形の残り：塔、奥の席の外枠、両隣の席（見た目だけ）----
 scene.add(buildTower(renderer));
 scene.add(buildFarShells(renderer));
+await step('tower', 0.17);
 const neighbors = [-1, 1].map((dir, i) => {
   const n = buildNeighbor(renderer, occlusion, dir, { screenTexture: sideScreens[i].texture, sideGlassMat, lcdGlassMat, frontGlassMat, envCube: envCubeRT.texture, coinTex: coins.tex, pileIndex: i });
   scene.add(n.pivot);
@@ -134,14 +147,17 @@ const neighbors = [-1, 1].map((dir, i) => {
 });
 
 // ---- 小クルーンの皿と、オーブの筒（自分の右隣の、三角の台）----
+await step('neighbors', 0.19);
 const croon = buildCroon(renderer, { envCube: envCubeRT.texture, layer: COIN_LAYER });
 scene.add(croon.group);
+await step('croon', 0.2);
 
 // ---- メダルタワーの足もと（床の口と溝、台座）と、大塔のあいだだけ手前にせり出す小さい液晶 ----
 const towerBase = buildTowerBase(renderer, { occ: (m, a) => occlusion.install(m, a) });
 scene.add(towerBase.group);
 const subMonitor = buildSubMonitor(lcdMaterial(screen.texture, { width: 1024, height: 512, gain: 1.25 }));
 scene.add(subMonitor.group);
+await step('towerbase', 0.22);
 
 // ---- 中央の巨大クルーン（塔のてっぺん。席からは庇に隠れているので、中央のカメラで映すあいだだけ描く）と、塔の胴の水門（大滝）----
 const center = buildCenter(renderer, { envCube: envCubeRT.texture, layer: COIN_LAYER });
@@ -149,6 +165,7 @@ scene.add(center.group, center.light);
 const fallsGate = buildFallsGate(renderer, { layer: COIN_LAYER });
 scene.add(fallsGate.group);
 const overlay = new CenterOverlay(renderer); // 中央のカメラの画面に重ねる、暗転と結果の字
+await step('center', 0.23);
 
 // ---- オーブの供給の筒（左の奥）の中の玉 ----
 const supply = new SupplyOrbs(scene, SUPPLY_START, { layer: COIN_LAYER });
@@ -235,6 +252,7 @@ cab.mirrors.forEach((m, i) => {
 });
 
 const post = createPost(renderer, scene, camera);
+await step('post', 0.25);
 
 // ---- 重い環境のための段階的な軽量化（60fps を保てないときだけ、1段ずつ下げる。?q=0〜3 で固定）----
 // 0：すべて。1：解像度を下げ、隣の席の液晶とメダルの動きを間引く。2：腰板の鏡をやめ、隣の席のメダルを止めて明かりも消す。
@@ -443,12 +461,64 @@ function updateCamera(dt) {
 }
 
 // ---- 状態 ----
+// 描画の準備（シェーダー）を、描きはじめる前に並列で作っておく。最初の描画でまとめて作ると、数秒のあいだ画面が固まる
+{
+  const programs = renderer.info.programs;
+  await step('wire', 0.26);
+  const target = post.composer.renderTarget1; // 描く先によってシェーダーが変わるので、本番と同じ先を指しておく
+  const compile = (what, cam) => { renderer.setRenderTarget(target); renderer.compile(what, cam); renderer.setRenderTarget(null); };
+  // 素材ごとに 1 つずつ頼む。並列で作れないブラウザ（Firefox など）では 1 本ごとに待たされるので、合間に進み具合を見せる
+  const jobs = new Map(); // 素材 → それを使う物（同じ素材でも、物の種類や形でシェーダーが変わることがある）
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) { if (!jobs.has(m)) jobs.set(m, []); jobs.get(m).push(o); } });
+  const gl = renderer.getContext();
+  let since = performance.now(), asked = 0;
+  for (const list of jobs.values()) {
+    const had = programs.length;
+    renderer.setRenderTarget(target);
+    renderer.compile({ traverse: (f) => list.forEach(f), traverseVisible() {} }, camera, scene); // 灯りは scene から数える
+    renderer.setRenderTarget(null);
+    if (!parallel) for (const p of programs.slice(had)) gl.getProgramParameter(p.program, gl.LINK_STATUS); // 仕上がるまで待つ。頼みっぱなしにすると、あとでまとめて何秒も固まる
+    asked++;
+    if (performance.now() - since > 100) { await step(null, 0.26 + (parallel ? 0.04 : 0.32) * asked / jobs.size); since = performance.now(); }
+  }
+  await step('compile', 0.3);
+  // 仕上げ（ぼかし・にじみなど）
+  const quads = new THREE.Scene();
+  const flat = new THREE.PlaneGeometry(2, 2), seen = new Set();
+  flat.deleteAttribute('normal'); // 仕上げで使う板と同じ形にしておく（法線の有無でもシェーダーが変わる）
+  const collect = (v, depth) => {
+    if (!v || typeof v !== 'object' || seen.has(v)) return;
+    seen.add(v);
+    if (v.isMaterial) quads.add(new THREE.Mesh(flat, v));
+    else if (depth && (Array.isArray(v) || Object.getPrototypeOf(v) !== Object.prototype) && !v.isObject3D && !v.isTexture && !v.isRenderTarget && !v.isWebGLRenderer) for (const x of Object.values(v)) collect(x, depth - 1);
+  };
+  for (const pass of post.composer.passes) collect(pass, 2);
+  compile(quads, camera);
+  flat.dispose();
+  for (const until = performance.now() + 20000; performance.now() < until;) {
+    const n = programs.filter((p) => p.isReady()).length;
+    if (n === programs.length) break;
+    await step(null, 0.3 + 0.28 * n / programs.length);
+    await new Promise((done) => setTimeout(done, 30));
+  }
+  await step('shaders', 0.58);
+  // 絵を GPU へ送るのも、少しずつ済ませる
+  const textures = new Set();
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u && u.value)]) if (v && v.isTexture && !v.isRenderTargetTexture && v.image) textures.add(v); });
+  let at = performance.now(), sent = 0;
+  for (const t of textures) {
+    renderer.initTexture(t); sent++;
+    if (performance.now() - at > 40) { await step(null, 0.58 + 0.08 * sent / textures.size); at = performance.now(); }
+  }
+  await step('textures', 0.66);
+}
+
 const START_CREDIT = 500; // はじめの持ちメダル
 const game = { credit: START_CREDIT, win: 0, inserted: 0, lost: 0, hold: 0, tube: 0, orbsWon: 0, lastWin: null };
 cab.displays.credit.set(game.credit);
 cab.displays.win.set(game.win);
 const audio = new PusherAudio();
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const worker = await waiting.worker; // ダウンロードと起動は、入口（boot.js）が台の組み立てと並べて進めている
 let ready = false, busy = false, pendingDt = 0, latest = null;
 const stats = { fps: 0, frameMs: 0, physMs: 0, coins: 0, frames: 0, minFps: 999, worst: 0 };
 let prevTrayZ = L.TRAY_MID, simTime = 0;
@@ -582,7 +652,7 @@ function loadSjp() { try { const v = Number(localStorage.getItem(SJP_KEY)); retu
 
 worker.onmessage = (e) => {
   const m = e.data;
-  if (m.type === 'ready') { ready = true; worker.postMessage({ type: 'debug', seat: L.SEAT_NO }); sjpSaved = loadSjp(); if (sjpSaved) worker.postMessage({ type: 'debug', sjp: sjpSaved }); return; } // 前に遊んだときの SJP の枚数から続ける（範囲は、worker が抑える）
+  if (m.type === 'ready') { if (ready) return; ready = true; worker.postMessage({ type: 'debug', seat: L.SEAT_NO }); sjpSaved = loadSjp(); if (sjpSaved) worker.postMessage({ type: 'debug', sjp: sjpSaved }); return; } // 前に遊んだときの SJP の枚数から続ける（範囲は、worker が抑える）
   if (m.type === 'probe') { window.__pusher.lastProbe = m.data; return; }
   if (m.type !== 'state') return;
   busy = false;
@@ -613,6 +683,7 @@ worker.onmessage = (e) => {
   cab.displays.credit.set(game.credit);
   cab.displays.win.set(game.win);
 };
+waiting.workerReady.then(() => worker.onmessage({ data: { type: 'ready' } })); // 起動の知らせは、ここへ来る前に届いていることがある
 
 // ---- 操作 ----
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
@@ -886,7 +957,7 @@ function tick() {
 
   if (!shown && ready && frame > 5) {
     shown = true;
-    document.getElementById('loading').style.opacity = 0;
+    finish();
     hint.classList.add('show');
     setTimeout(() => hint.classList.remove('show'), 9000);
   }
@@ -900,6 +971,15 @@ function tick() {
   if (fpsAcc >= 1) { stats.fps = fpsN / fpsAcc; stats.minFps = Math.min(stats.minFps, stats.fps); fpsAcc = 0; fpsN = 0; }
   stats.frames = frame;
 }
+// 最初の描画も、少しずつ済ませる
+{
+  const target = post.composer.renderTarget1;
+  screen.render(0); sideScreens.forEach((v) => v.render(0)); await step('lcd', 0.69);
+  occlusion.render(scene); await step('occ', 0.73);
+  updateEnvironment(true); await step('env', 0.79);
+  renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); await step('scene', 0.89);
+  post.composer.render(0); await step('first', 0.93);
+}
 tick();
 prewarmCenterArt();
 
@@ -907,4 +987,4 @@ prewarmCenterArt();
 // 中央クルーン：{ center: true } で抽選（['sjp']・['coin']・['miss'] で結果を決める。from: 'yoi' で灯籠から）、{ falls: 300 } で大滝だけ、{ sjp: 4750 } で SJP の枚数
 // 例：__pusher.debug({ force: 'seven', hold: 1 }) で大当たりの演出、{ force: 'reach', hold: 1 } でリーチ外れ、{ tube: 5 } で筒をいっぱいにする、{ ship: 80 } で宝船を出す（35 で荷舟 1 艘、80 で 3 艘）
 const debug = (o) => worker.postMessage({ type: 'debug', ...o });
-window.__pusher = { quality, setQuality, game, stats, view, VIEW, renderer, scene, camera, coins, post, key, fill, audio, worker, insertAt, cab, occlusion, balls, screen, sideScreens, neighbors, croon, towerBase, subMonitor, live, glance, DISH_PTS, center, fallsGate, overlay, cc, seatCam, supply, debug, lcdLight, fleet, lane, aimAt, insertCoin, laneCoins };
+window.__pusher = { marks, quality, setQuality, game, stats, view, VIEW, renderer, scene, camera, coins, post, key, fill, audio, worker, insertAt, cab, occlusion, balls, screen, sideScreens, neighbors, croon, towerBase, subMonitor, live, glance, DISH_PTS, center, fallsGate, overlay, cc, seatCam, supply, debug, lcdLight, fleet, lane, aimAt, insertCoin, laneCoins };

@@ -7,9 +7,19 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
       canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; object-fit: contain; }
-      #loading, #hint { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none;
+      #hint { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none;
         font: 13px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif; color: #cfd3da; letter-spacing: 0.08em; }
-      #loading { top: 48%; transition: opacity 0.6s; }
+      /* 読み込み画面：灯りの落ちた題字の上に、灯った題字を左から見せていく。--logo は vite.config.js が題字の絵を埋め込む */
+      #loading { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: radial-gradient(ellipse 70% 60% at 50% 46%, #0d1630, #060a17 60%, #03050c); transition: opacity 0.9s 0.35s; }
+      #loading.done { opacity: 0; pointer-events: none; }
+      #load-logo { position: relative; width: min(520px, 70vw); aspect-ratio: 1086 / 400; }
+      .logo { position: absolute; inset: 0; background: var(--logo) center / contain no-repeat; }
+      .logo.off { filter: grayscale(0.55) brightness(0.24); }
+      /* 灯った題字は動かさず、見せる範囲（--p：0〜1）だけを広げる。灯りの先はぼかす */
+      .logo.lit { --p: 0; --m: linear-gradient(to right, #000 calc(var(--p) * 116% - 16%), transparent calc(var(--p) * 116%)); -webkit-mask-image: var(--m); mask-image: var(--m); }
+      #load-text { margin-top: 30px; font: 14px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif; letter-spacing: 0.14em; color: #d9c79a; }
+      #load-num { display: inline-block; min-width: 2.2em; text-align: right; font-size: 20px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: #ffe6a6; }
       #hint { bottom: 10px; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 4px #000, 0 0 12px #000; }
       #hint.show { opacity: 0.78; }
       #sound { position: fixed; top: 10px; right: 12px; background: rgba(0, 0, 0, 0.45); color: #cfd3da; border: 1px solid rgba(255, 255, 255, 0.22);
@@ -18,9 +28,12 @@
     </style>
   </head>
   <body>
-    <div id="loading">準備しています…</div>
+    <div id="loading">
+      <div id="load-logo" role="img" aria-label="LUMINA CASCADE"><div class="logo off"></div><div id="lit" class="logo lit"></div></div>
+      <div id="load-text">ロード中<span id="load-num">0</span>%</div>
+    </div>
     <div id="hint">左クリック：左の投入口　・　右クリック：右の投入口（タップは近い側。音が出ます）　・　ホイールを押しながら動かす／指でなぞる：見回す　・　ホイール／ピンチ：寄る</div>
     <button id="sound" type="button">音：入</button>
-    <script type="module" src="/src/pusher/main.js"></script>
+    <script type="module" src="/src/pusher/boot.js"></script>
   </body>
 </html>
