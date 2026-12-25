@@ -10,7 +10,7 @@
       #loading, #hint { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none;
         font: 13px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif; color: #cfd3da; letter-spacing: 0.08em; }
       #loading { top: 48%; transition: opacity 0.6s; }
-      #hint { bottom: 14px; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 4px #000, 0 0 12px #000; }
+      #hint { bottom: 10px; opacity: 0; transition: opacity 1.2s; text-shadow: 0 1px 4px #000, 0 0 12px #000; }
       #hint.show { opacity: 0.78; }
       #sound { position: fixed; top: 10px; right: 12px; background: rgba(0, 0, 0, 0.45); color: #cfd3da; border: 1px solid rgba(255, 255, 255, 0.22);
         border-radius: 4px; padding: 4px 10px; font: 12px "Yu Gothic UI", "Meiryo", sans-serif; cursor: pointer; opacity: 0.6; }
@@ -19,7 +19,7 @@
   </head>
   <body>
     <div id="loading">準備しています…</div>
-    <div id="hint">クリック／タップ：メダルを入れる（音が出ます）　・　ドラッグ：見回す　・　ホイール／ピンチ：寄る</div>
+    <div id="hint">左クリック／タップ：メダルを入れる（音が出ます）　・　右ドラッグ／指でなぞる：見回す　・　ホイール／ピンチ：寄る<br>押し板の「CHECKER」をメダルが通るとスロットが回ります</div>
     <button id="sound" type="button">音：入</button>
     <script type="module" src="/src/pusher/main.js"></script>
   </body>

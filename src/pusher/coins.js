@@ -244,7 +244,7 @@ function buildTextures(renderer) {
     const isSide = y > sideLo && y < sideHi;
     for (let x = 0; x < S; x++) {
       const i = y * S + x, xm = (x - 1 + S) % S, xp = (x + 1) % S;
-      const hh = (j) => H[j] + SC[j] * 0.012 + (fine[j] - 0.5) * 0.006;
+      const hh = (j) => H[j] + SC[j] * 0.004 + (fine[j] - 0.5) * 0.006;
       const strength = isSide ? 3.2 : 9.5;
       let dx = (hh(y * S + xp) - hh(y * S + xm)) * strength;
       let dy = (hh(yp * S + x) - hh(ym * S + x)) * strength;
@@ -262,7 +262,7 @@ function buildTextures(renderer) {
       if (isSide) cav = Math.min(1, Math.max(0, (0.5 - h) * 1.7));
       const bl = blotch[i] * 0.65 + blotch2[i] * 0.35;
       const scr = Math.abs(SC[i]) * 2;
-      let rough = 0.25 + (bl - 0.5) * 0.18 + (fine[i] - 0.5) * 0.1 + cav * 0.34 - raised * 0.11 + scr * 0.3;
+      let rough = 0.25 + (bl - 0.5) * 0.18 + (fine[i] - 0.5) * 0.1 + cav * 0.34 - raised * 0.11 + scr * 0.1;
       rough = Math.min(0.95, Math.max(0.12, rough));
       const ao = 1 - cav * 0.62;
       orm[i * 4] = ao * 255; orm[i * 4 + 1] = rough * 255; orm[i * 4 + 2] = 255; orm[i * 4 + 3] = 255;
@@ -289,8 +289,58 @@ function buildTextures(renderer) {
   return { normal: mk(nrm, false), orm: mk(orm, false), color: mk(col, true) };
 }
 
-function buildGeometry() {
-  const R = L.COIN_R, hh = L.COIN_H / 2, b = 0.04, N = 56;
+// 1枚ごとに違う傷と汚れのもと：細い擦り傷・打ち傷（法線）、ざらつき、くすみの斑。
+// メダルごとに違う位置・向きで貼るので、同じ傷が並ばない。RG = 法線の傾き、B = ざらつき、A = くすみ
+function buildDetailTexture(renderer) {
+  const D = 512, rnd = mulberry(90210);
+  const c = document.createElement('canvas'); c.width = c.height = D;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = g(128); ctx.fillRect(0, 0, D, D);
+  // 擦り傷：同じ向きにまとまった束（メダルどうしが擦れた跡）と、ばらばらの細い線
+  for (let b = 0; b < 26; b++) {
+    const bx = rnd() * D, by = rnd() * D, ba = rnd() * Math.PI, n = 4 + Math.floor(rnd() * 14), spread = 6 + rnd() * 30;
+    for (let i = 0; i < n; i++) {
+      const a = ba + (rnd() - 0.5) * 0.18, len = 20 + rnd() * 150, ox = (rnd() - 0.5) * spread, oy = (rnd() - 0.5) * spread;
+      const v = rnd() < 0.6 ? 0 : 255;
+      ctx.strokeStyle = `rgba(${v},${v},${v},${0.15 + rnd() * 0.5})`; ctx.lineWidth = 0.5 + rnd() * 1.2;
+      for (const [wx, wy] of [[0, 0], [D, 0], [-D, 0], [0, D], [0, -D]]) { ctx.beginPath(); ctx.moveTo(bx + ox + wx, by + oy + wy); ctx.lineTo(bx + ox + wx + Math.cos(a) * len, by + oy + wy + Math.sin(a) * len); ctx.stroke(); }
+    }
+  }
+  for (let i = 0; i < 700; i++) {
+    const x = rnd() * D, y = rnd() * D, len = 4 + rnd() * rnd() * 90, a = rnd() * Math.PI * 2, v = rnd() < 0.5 ? 255 : 0;
+    ctx.strokeStyle = `rgba(${v},${v},${v},${0.08 + rnd() * 0.3})`; ctx.lineWidth = 0.5 + rnd() * 0.8;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + (rnd() - 0.5) * 6, y + Math.sin(a) * len * 0.5 + (rnd() - 0.5) * 6, x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+  }
+  // 打ち傷（小さなへこみ）
+  for (let i = 0; i < 150; i++) {
+    const x = rnd() * D, y = rnd() * D, r = 1 + rnd() * 3.4;
+    ctx.fillStyle = `rgba(0,0,0,${0.25 + rnd() * 0.45})`;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.35 + rnd() * 0.65), rnd() * 3, 0, 7); ctx.fill();
+  }
+  const img = ctx.getImageData(0, 0, D, D).data;
+  let H = new Float32Array(D * D);
+  for (let i = 0; i < D * D; i++) H[i] = img[i * 4] / 255 - 0.5;
+  const blot = valueNoise(D, D, 64, rnd), blot2 = valueNoise(D, D, 19, rnd), speck = valueNoise(D, D, 2, rnd);
+  const out = new Uint8Array(D * D * 4);
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+    const i = y * D + x, xm = (x - 1 + D) % D, xp = (x + 1) % D, ym = (y - 1 + D) % D, yp = (y + 1) % D;
+    const dx = (H[y * D + xp] - H[y * D + xm]) * 1.6, dy = (H[yp * D + x] - H[ym * D + x]) * 1.6;
+    out[i * 4] = Math.max(0, Math.min(255, (-dx * 0.5 + 0.5) * 255));
+    out[i * 4 + 1] = Math.max(0, Math.min(255, (dy * 0.5 + 0.5) * 255));
+    out[i * 4 + 2] = Math.min(255, Math.abs(H[i]) * 2 * 255); // 傷の所はざらつく
+    const b = blot[i] * 0.6 + blot2[i] * 0.4;
+    out[i * 4 + 3] = Math.max(0, Math.min(255, ((b - 0.42) * 3.2 + (speck[i] - 0.5) * 0.5) * 255)); // くすみの斑
+  }
+  const t = new THREE.DataTexture(out, D, D, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  t.needsUpdate = true;
+  return t;
+}
+
+export function buildCoinGeometry(N = 56) {
+  const R = L.COIN_R, hh = L.COIN_H / 2, b = 0.04;
   const pos = [], nor = [], uv = [], idx = [];
   const k = FACE_R / R;
   const push = (x, y, z, nx, ny, nz, u, v) => { pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u, v); return pos.length / 3 - 1; };
@@ -331,21 +381,43 @@ function buildGeometry() {
 
 export class Coins {
   constructor(renderer, occlusion) {
-    const tex = buildTextures(renderer);
-    const geo = buildGeometry();
+    const tex = (this.tex = buildTextures(renderer));
+    const geo = buildCoinGeometry();
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff, map: tex.color, normalMap: tex.normal, normalScale: new THREE.Vector2(1, 1),
       roughnessMap: tex.orm, metalnessMap: tex.orm, aoMap: tex.orm, aoMapIntensity: 1,
-      roughness: 1, metalness: 1, envMapIntensity: 1.0,
+      roughness: 1, metalness: 1, envMapIntensity: 1.12,
     });
-    // 1枚ごとの粗さの違い
+    // 1枚ごとの違い：粗さ、すり減り具合（刻印の浅さ・傷の深さ・くすみ）、傷の位置と向き
+    const detail = buildDetailTexture(renderer);
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDetail = { value: detail };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aRough;\nvarying float vRough;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aVar;\nvarying vec4 vVar;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVar = aVar;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vRough;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + vRough, 0.1, 1.0);');
+        .replace('#include <common>', '#include <common>\nvarying vec4 vVar;\nuniform sampler2D uDetail;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          // 面の中心から見た位置を、メダルごとに回して・ずらして、傷のテクスチャを引く
+          float coinFace = step(0.5, vMapUv.y);
+          vec2 coinL = (vMapUv - vec2(vMapUv.x < 0.5 ? 0.25 : 0.75, 0.75)) / 0.24;
+          float coinA = vVar.z * 6.2831853 + (vMapUv.x < 0.5 ? 0.0 : 2.1);
+          mat2 coinR = mat2(cos(coinA), sin(coinA), -sin(coinA), cos(coinA));
+          vec4 coinDet = texture2D(uDetail, coinR * coinL * 0.40 + vVar.zw * 9.0 + (vMapUv.x < 0.5 ? 0.0 : 0.37));
+          float coinWear = vVar.y;
+          // くすみ：すり減ったメダルほど、斑に茶色く沈む
+          float coinDirt = coinDet.a * coinFace * smoothstep(0.15, 0.9, coinWear);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.40, 0.29), coinDirt * 0.8);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = clamp(roughnessFactor + vVar.x + coinFace * (coinDet.b * (0.25 + 0.5 * coinWear) + coinDirt * 0.3), 0.1, 1.0);`)
+        .replace('#include <normal_fragment_maps>', `
+          { vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+            // すり減ると刻印は浅くなり、傷は深くなる
+            vec2 dn = (coinDet.rg * 2.0 - 1.0);
+            dn = vec2(coinR[0][0] * dn.x + coinR[0][1] * dn.y, coinR[1][0] * dn.x + coinR[1][1] * dn.y);
+            mapN.xy = mapN.xy * mix(1.05, 0.5, coinWear) + dn * coinFace * (0.25 + 1.0 * coinWear);
+            mapN.xy *= normalScale;
+            normal = normalize(tbn * mapN); }`);
     };
     mat.customProgramCacheKey = () => 'coin';
     occlusion.install(mat, 1);
@@ -357,30 +429,30 @@ export class Coins {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.count = 0;
-    const rough = (this.rough = new THREE.InstancedBufferAttribute(new Float32Array(MAX_COINS), 1));
+    const rough = (this.rough = new THREE.InstancedBufferAttribute(new Float32Array(MAX_COINS * 4), 4));
     rough.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('aRough', rough);
+    geo.setAttribute('aVar', rough);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_COINS * 3).fill(1), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
     // id ごとの見た目の表（色味・くすみ・粗さ）
     const T = 1024, rnd = mulberry(4242);
-    this.table = new Float32Array(T * 4);
+    this.table = new Float32Array(T * 8);
     const c = new THREE.Color();
     for (let i = 0; i < T; i++) {
       const kind = rnd();
-      let r, gg, bb, ro;
+      let r, gg, bb, ro, wear;
       if (kind < 0.07) { // 新しめで明るい
-        const v = 0.95 + rnd() * 0.05; r = v; gg = v * 0.985; bb = v * 0.96; ro = -0.1 - rnd() * 0.05;
+        const v = 0.95 + rnd() * 0.05; r = v; gg = v * 0.985; bb = v * 0.96; ro = -0.1 - rnd() * 0.05; wear = rnd() * 0.08;
       } else if (kind < 0.2) { // 黄ばんだもの
-        const v = 0.74 + rnd() * 0.14; r = v; gg = v * (0.9 + rnd() * 0.04); bb = v * (0.7 + rnd() * 0.1); ro = 0.04 + rnd() * 0.12;
+        const v = 0.74 + rnd() * 0.14; r = v; gg = v * (0.9 + rnd() * 0.04); bb = v * (0.7 + rnd() * 0.1); ro = 0.04 + rnd() * 0.12; wear = 0.45 + rnd() * 0.4;
       } else if (kind < 0.27) { // 黒ずんだもの
-        const v = 0.48 + rnd() * 0.16; r = v; gg = v * 0.95; bb = v * 0.88; ro = 0.12 + rnd() * 0.16;
+        const v = 0.48 + rnd() * 0.16; r = v; gg = v * 0.95; bb = v * 0.88; ro = 0.12 + rnd() * 0.16; wear = 0.7 + rnd() * 0.3;
       } else { // ふつう
-        const v = 0.78 + rnd() * 0.17, w = (rnd() - 0.5) * 0.06; r = v * (1 + w); gg = v * (0.985 + w * 0.3); bb = v * (0.955 - w); ro = (rnd() - 0.5) * 0.16;
+        const v = 0.78 + rnd() * 0.17, w = (rnd() - 0.5) * 0.06; r = v * (1 + w); gg = v * (0.985 + w * 0.3); bb = v * (0.955 - w); ro = (rnd() - 0.5) * 0.16; wear = 0.12 + rnd() * rnd() * 0.75;
       }
       c.setRGB(r, gg, bb, THREE.SRGBColorSpace);
-      this.table.set([c.r, c.g, c.b, ro], i * 4);
+      this.table.set([c.r, c.g, c.b, ro, wear, rnd(), rnd(), 0], i * 8);
     }
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
@@ -398,9 +470,9 @@ export class Coins {
       q.set(buf[o + 4], buf[o + 5], buf[o + 6], buf[o + 7]);
       m.compose(p, q, this._s);
       m.toArray(arr, i * 16);
-      const t = ((buf[o] * 2654435761) >>> 0) % 1024 * 4;
+      const t = ((buf[o] * 2654435761) >>> 0) % 1024 * 8;
       col[i * 3] = tb[t]; col[i * 3 + 1] = tb[t + 1]; col[i * 3 + 2] = tb[t + 2];
-      ro[i] = tb[t + 3];
+      ro[i * 4] = tb[t + 3]; ro[i * 4 + 1] = tb[t + 4]; ro[i * 4 + 2] = tb[t + 5]; ro[i * 4 + 3] = tb[t + 6];
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true;
