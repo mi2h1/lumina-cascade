@@ -1,8 +1,9 @@
-// オーブ（光る玉）：フィールドを転がるもの、筒にたまるもの、隣の席に飾るもの。見た目は共通。
+// オーブ（光る玉）：フィールドを転がるもの、供給の筒に並ぶもの、隣の席に飾るもの。見た目は共通（小クルーンの筒と皿の玉は croonview.js）。
 import * as THREE from 'three';
 import { L } from './layout.js';
 
-export const ORB_COLORS = [new THREE.Color(0.05, 0.55, 1.0), new THREE.Color(1.0, 0.12, 0.55), new THREE.Color(1.0, 0.6, 0.08), new THREE.Color(0.15, 1.0, 0.45)];
+// 祭りの灯りの色：電球色、朱、乳白、浅葱
+export const ORB_COLORS = [new THREE.Color(1.0, 0.56, 0.10), new THREE.Color(1.0, 0.13, 0.05), new THREE.Color(1.0, 0.82, 0.62), new THREE.Color(0.10, 0.62, 0.78)];
 export const orbTime = { value: 0 };
 export const orbGeometry = new THREE.SphereGeometry(L.BALL_R, 48, 32);
 export const orbGeometryLite = new THREE.SphereGeometry(L.BALL_R, 20, 14);
@@ -35,59 +36,48 @@ export function orbMaterial(i) {
   return mat;
 }
 
-// 筒の中のオーブ：上から 1 個ずつ落ちてきて積み重なる。空にするときは、底から抜ける
-export class TubeOrbs {
-  constructor(parent, size, layer) {
-    this.size = size;
-    this.items = []; // { mesh, y, vy, rest }
-    this.pending = []; // 光っているあいだに届いたぶん
-    this.busy = false; // いっぱいで光っている〜抜けている途中
-    this.draining = false;
-    this.pool = Array.from({ length: size }, () => {
-      const m = new THREE.Mesh(orbGeometry, orbMaterial(0));
-      m.visible = false; m.layers.set(layer);
-      parent.add(m);
-      return m;
-    });
-    this.onLand = null; // 着いたときの音など
+// 供給の筒の中の玉：いつも満タン。lift(色) で、奥から新しい玉が下に入り、全体が 1 つぶん押し上がる。
+// 上がりきった玉は、物理の玉（レールを走る）に引き継いで消す（release）
+export class SupplyOrbs {
+  constructor(parent, colors, { layer = null, lite = false } = {}) {
+    this.items = colors.map((c) => this._mesh(parent, c, layer, lite));
+    this.spare = this._mesh(parent, 0, layer, lite); this.spare.visible = false;
+    this.t = -1; // 押し上げの進み（秒）。負なら止まっている
+    this.shake = 0;
+    this._place(0);
   }
 
-  restY(k) { return L.TUBE_Y + k * (L.BALL_R * 2 + 0.04); }
-
-  add(color) {
-    if (this.busy || this.items.length >= this.size) { this.pending.push(color); return; }
-    const k = this.items.length, mesh = this.pool[k];
-    mesh.material = orbMaterial(color); mesh.visible = true;
-    this.items.push({ mesh, y: L.TUBE_Y + 20, vy: -6, rest: this.restY(k), landed: false, spin: Math.random() * 6 });
+  _mesh(parent, color, layer, lite) {
+    const m = new THREE.Mesh(lite ? orbGeometryLite : orbGeometry, orbMaterial(color));
+    if (layer !== null) m.layers.set(layer);
+    m.rotation.set(color * 1.3, color * 2.1, 0);
+    parent.add(m); return m;
   }
 
-  // いっぱいになった（光りはじめる）
-  full() { this.busy = true; }
-  // 空にする
-  drain() { this.draining = true; for (const it of this.items) { it.vy = 0; it.landed = false; } }
+  lift(color) {
+    if (this.t >= 0) this.release();
+    this.spare.material = orbMaterial(color); this.spare.visible = true; this.t = 0;
+  }
+
+  release() {
+    if (this.t < 0) return;
+    const out = this.items.pop(); out.visible = false;
+    this.items.unshift(this.spare); this.spare = out;
+    this.t = -1; this.shake = 1; this._place(0);
+  }
+
+  _place(k) {
+    const dy = Math.sin(this.shake * 18) * this.shake * 0.12;
+    this.items.forEach((m, i) => m.position.set(L.SUPPLY_X, L.SUPPLY_Y + (i + k) * L.SUPPLY_STEP + dy, L.SUPPLY_Z));
+    // 新しい玉は、奥の壁の中から、上の玉が空けたすき間へ入ってくる
+    this.spare.position.set(L.SUPPLY_X, L.SUPPLY_Y - 1.2 * (1 - k), L.SUPPLY_Z - 3.4 * (1 - k));
+  }
 
   update(dt) {
-    const g = 420;
-    for (let i = 0; i < this.items.length; i++) {
-      const it = this.items[i];
-      if (this.draining) {
-        it.vy -= g * dt; it.y += it.vy * dt;
-        if (it.y < L.DECK_Y - 2) it.mesh.visible = false;
-      } else if (!it.landed) {
-        it.vy -= g * dt; it.y += it.vy * dt;
-        if (it.y <= it.rest) {
-          it.y = it.rest;
-          if (it.vy < -40) { it.vy = -it.vy * 0.28; if (this.onLand) this.onLand(i, true); }
-          else { it.vy = 0; it.landed = true; }
-        }
-      }
-      it.mesh.position.set(0, it.y, 0);
-      it.mesh.rotation.set(it.spin + it.y * 0.2, it.spin, 0);
-    }
-    if (this.draining && this.items.every((it) => !it.mesh.visible)) {
-      this.items = []; this.draining = false; this.busy = false;
-      const p = this.pending; this.pending = [];
-      for (const c of p) this.add(c);
-    }
+    if (this.t >= 0) {
+      this.t += dt;
+      const u = Math.min(1, this.t / L.SUPPLY_LIFT);
+      this._place(u * u * (3 - 2 * u)); // ゆっくり動き出し、ゆっくり止まる
+    } else if (this.shake > 0.001) { this.shake *= Math.exp(-dt * 9); this._place(0); }
   }
 }

@@ -1,18 +1,41 @@
 メダルプッシャーの見本（index.html）で使っている素材について
 ==============================================================
 
-外部から取得した素材ファイルは、ありません。ほかに置いているのは、ライブラリのライセンス文だけです。
+外部から取得した素材は、書体だけです（下記）。絵・映像・音の素材ファイルは、ありません。
+
+書体（SIL Open Font License 1.1。必要な字だけに絞った woff2 を同梱。src/pusher/fonts/）
+- Dela Gothic One …… Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+  見出しの描き文字（リーチ、大あたり、題字、枚数など）の下地。ライセンス文：LICENSE-DelaGothicOne.txt
+  同梱ファイル：lc-display.woff2（かな・英数字・記号と、使う漢字だけ。約 41KB）
+- しっぽり明朝 B1 ExtraBold（Shippori Mincho B1）…… Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho)
+  札や印刷の小さな文字（保留、配当、始動、灯滝祭など）。ライセンス文：LICENSE-ShipporiMinchoB1.txt
+  同梱ファイル：lc-mincho.woff2（同じ字だけ。約 92KB）
+- Abril Fatface …… Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface"
+  枚数などの大きな数字。ライセンス文：LICENSE-AbrilFatface.txt　同梱ファイル：lc-num.woff2（英数字だけ。内部の名前は LC Num に変更）
+- Reggae One …… Copyright 2020 The Reggae Project Authors (https://github.com/fontworks-fonts/Reggae)
+  「リーチ」「あたり」などの勢いのあるかな。ライセンス文：LICENSE-ReggaeOne.txt　同梱ファイル：lc-brush.woff2（かな・英数字と少しの漢字。内部の名前は LC Brush に変更）
+- Michroma …… Copyright 2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)
+  席番号などの機械らしい英数字。ライセンス文：LICENSE-Michroma.txt　同梱ファイル：lc-wide.woff2（英数字だけ。内部の名前は LC Wide に変更）
+- Bevan …… Copyright 2016 The Bevan Project Authors (https://github.com/googlefonts/BevanFont)
+  題字（LUMINA CASCADE）の下地。書体のファイルは同梱せず、字の輪郭を並べて弧に沿わせた絵（src/pusher/art/logo.svg、logo-small.svg）だけを使う。
+  組む道具は src/pusher/tools/logo.py。ライセンス文：LICENSE-Bevan.txt
+- Potta One …… Copyright 2020 The Potta Project Authors (https://github.com/go108go/Potta)
+  チェッカーの窓と上段の印刷の「CHECKER」。書体のファイルは同梱せず、字の輪郭（src/pusher/art/checkerword.js）だけを使う。
+  ライセンス文：LICENSE-PottaOne.txt
+題字と CHECKER のほかは、字形そのものは変えていません（字の集合を絞り、形式を woff2 にしただけ）。画面の描き文字は、この書体で描いた字を
+1 文字ずつ大きさ・傾き・幅を変え、縁・影・面の塗り分けを canvas で重ねたものです（src/pusher/lettering.js）。外部の CDN は使いません。
 
 見た目と音は、すべてプログラムがその場で作っています（src/pusher/ 以下）。
 - メダルの刻印・擦り傷・汚れ（法線マップなど）…… src/pusher/coins.js が canvas に描いて作る
-- 塔の看板、テーブルと押し板の印刷、席のあいだの台の絵、注意書きのシール、銘板 …… src/pusher/textures.js が canvas に描く
-- スロットの図柄（7、宝石、オーブ、鐘、BAR、しずく）と、液晶の中の映像 …… src/pusher/symbols.js が canvas に描き、src/pusher/slotscreen.js がシェーダーで動かす
+- 塔の看板、テーブルと押し板の印刷、席のあいだの台の絵、液晶わきの化粧板、獲得口の案内、注意書きのシール、銘板 …… src/pusher/textures.js が canvas に描く
+- スロットの図柄（7、提灯、宝珠、鈴、うちわ、しずく）…… src/pusher/symbols.js が canvas に描く
+- 液晶の中の映像（滝、川を流れる灯籠、保留の提灯、リーチと当たりの演出）…… src/pusher/slotscreen.js がシェーダーと canvas で描く
 - 映り込み用の環境マップ …… 発光する面を並べた自作の「店内」と台そのものを、実行中に撮ってぼかしたもの（HDRI ファイルは不使用）
-- 音（メダルの当たる音、投入、払い出し、押し板の駆動音、スロットとオーブの電子音）…… src/pusher/audio.js が Web Audio で合成する（録音素材は不使用）
-- 文字 …… 利用者の PC に入っているフォント（Arial Black、Yu Gothic UI、メイリオなど）で描く。フォントファイルは同梱していない
+- 音（メダルの当たる音、投入、払い出し、押し板の駆動音、レールを転がる玉、祭りの鳴り物ふうのスロットの音）…… src/pusher/audio.js が Web Audio で合成する（録音素材は不使用）
+- 注意書きなどの素っ気ない文字 …… 利用者の PC に入っているフォント（Yu Gothic UI、メイリオなど）で描く
 
-台の名前「LUMINA CASCADE／ルミナ・カスケード」、メダルの図柄、スロットの図柄、看板や印刷の絵は、この見本のために作った独自のものです。
-実在のメダルゲーム機の名前・ロゴ・キャラクター・図柄は使っていません。
+台の名前「LUMINA CASCADE／ルミナ・カスケード」、世界観「灯滝祭（滝の里の夜祭り）」、メダルの図柄、スロットの図柄、看板や印刷の絵は、
+この見本のために作った独自のものです。実在のメダルゲーム機の名前・ロゴ・キャラクター・図柄は使っていません。
 
 使っているライブラリ（npm で導入。素材ではなくプログラム）
 - three（MIT License）https://github.com/mrdoob/three.js

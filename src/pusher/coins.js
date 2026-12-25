@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { L } from './layout.js';
 import { MAX_COINS } from './physics.js';
+import { F_DISPLAY, F_MINCHO } from './lettering.js';
 
 const S = 1024; // テクスチャの一辺
 const FACE_R = 0.24; // 面の半径（UV）
@@ -24,7 +25,7 @@ function mulberry(seed) {
 function arcText(ctx, text, cx, cy, r, centerAngle, fontPx, spacing = 1, inward = false) {
   // 円に沿って文字を置く。centerAngle は文字列の中心（上が -90°）
   ctx.save();
-  ctx.font = `900 ${fontPx}px "Arial Black", "Segoe UI Black", Impact, sans-serif`;
+  ctx.font = `400 ${fontPx}px ${F_DISPLAY}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const widths = [...text].map((ch) => ctx.measureText(ch).width * spacing);
@@ -45,37 +46,46 @@ function arcText(ctx, text, cx, cy, r, centerAngle, fontPx, spacing = 1, inward 
 
 const g = (v) => `rgb(${v},${v},${v})`;
 
-function star(ctx, cx, cy, rOut, rIn, n, rot = -Math.PI / 2) {
-  ctx.beginPath();
-  for (let i = 0; i < n * 2; i++) {
-    const r = i % 2 ? rIn : rOut, a = rot + (i * Math.PI) / n;
-    ctx[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-  }
-  ctx.closePath();
-}
+// 小さな菱（字の区切り）
+function lozenge(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.62, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.62, y); ctx.closePath(); ctx.fill(); }
 
-// 表：光の滝をイメージした星と放射線
+// 表：まわりを照らす祭りの提灯
 function drawFaceA(ctx, cx, cy, R) {
   ctx.fillStyle = g(118); ctx.beginPath(); ctx.arc(cx, cy, R * 1.04, 0, 7); ctx.fill();
-  // 中央のくぼみと放射線
-  ctx.fillStyle = g(96); ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 7); ctx.fill();
-  for (let i = 0; i < 48; i++) {
-    const a0 = (i / 48) * Math.PI * 2, a1 = ((i + 0.5) / 48) * Math.PI * 2;
-    ctx.fillStyle = g(122);
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R * 0.49, a0, a1); ctx.closePath(); ctx.fill();
+  // 中央のくぼみと、提灯から広がる光
+  ctx.fillStyle = g(96); ctx.beginPath(); ctx.arc(cx, cy, R * 0.52, 0, 7); ctx.fill();
+  for (let i = 0; i < 40; i++) {
+    const a0 = (i / 40) * Math.PI * 2, a1 = ((i + 0.5) / 40) * Math.PI * 2;
+    ctx.fillStyle = g(120);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R * 0.5, a0, a1); ctx.closePath(); ctx.fill();
   }
   ctx.strokeStyle = g(190); ctx.lineWidth = R * 0.022;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 0.515, 0, 7); ctx.stroke();
-  // 星（長い4本と短い4本）
-  ctx.fillStyle = g(176); star(ctx, cx, cy, R * 0.3, R * 0.1, 4, -Math.PI / 4); ctx.fill();
-  ctx.fillStyle = g(205); star(ctx, cx, cy, R * 0.46, R * 0.105, 4); ctx.fill();
-  ctx.fillStyle = g(236); star(ctx, cx, cy, R * 0.3, R * 0.05, 4); ctx.fill();
-  ctx.fillStyle = g(150); ctx.beginPath(); ctx.arc(cx, cy, R * 0.045, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.535, 0, 7); ctx.stroke();
+  // 提灯：胴はひごの段ごとに高さを変え、丸くふくらんで見えるようにする
+  const bw = R * 0.31, bh = R * 0.31;
+  ctx.fillStyle = g(150); ctx.beginPath(); ctx.ellipse(cx, cy, bw * 1.1, bh * 1.08, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy, bw, bh, 0, 0, 7); ctx.clip();
+  const rows = 9;
+  for (let k = 0; k < rows; k++) {
+    const y = cy - bh + (k * 2 * bh) / rows, h = (2 * bh) / rows, mid = 1 - Math.abs((k + 0.5) / rows - 0.5) * 2;
+    ctx.fillStyle = g(Math.round(182 + 34 * mid)); ctx.fillRect(cx - bw, y, bw * 2, h);
+    ctx.fillStyle = g(158); ctx.fillRect(cx - bw, y + h * 0.8, bw * 2, h * 0.2);
+  }
+  ctx.restore();
+  ctx.font = `400 ${R * 0.36}px ${F_MINCHO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = R * 0.03; ctx.strokeStyle = g(128); ctx.strokeText('灯', cx, cy + R * 0.01);
+  ctx.fillStyle = g(246); ctx.fillText('灯', cx, cy + R * 0.01);
+  // 口輪、つる、房
+  ctx.fillStyle = g(224);
+  for (const s of [-1, 1]) ctx.fillRect(cx - R * 0.16, cy + s * bh * 1.06 - R * 0.032, R * 0.32, R * 0.064);
+  ctx.strokeStyle = g(214); ctx.lineWidth = R * 0.028; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy - bh * 1.1, R * 0.1, Math.PI, 0); ctx.stroke();
+  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(cx + i * R * 0.03, cy + bh * 1.14); ctx.lineTo(cx + i * R * 0.045, cy + R * 0.47); ctx.stroke(); }
   // 文字
   ctx.fillStyle = g(214);
-  arcText(ctx, 'LUMINA CASCADE', cx, cy, R * 0.685, -Math.PI / 2, R * 0.178, 1.06);
-  arcText(ctx, 'MEDAL', cx, cy, R * 0.69, Math.PI / 2, R * 0.17, 1.2, true);
-  for (const s of [-1, 1]) { star(ctx, cx + s * R * 0.62, cy + R * 0.3, R * 0.07, R * 0.028, 5); ctx.fill(); }
+  arcText(ctx, 'LUMINA CASCADE', cx, cy, R * 0.69, -Math.PI / 2, R * 0.158, 1.04);
+  arcText(ctx, 'MEDAL', cx, cy, R * 0.695, Math.PI / 2, R * 0.152, 1.16, true);
+  for (const s of [-1, 1]) lozenge(ctx, cx + s * R * 0.6, cy + R * 0.36, R * 0.07);
   // 玉縁と外周
   ctx.fillStyle = g(200);
   for (let i = 0; i < 72; i++) {
@@ -86,52 +96,36 @@ function drawFaceA(ctx, cx, cy, R) {
   ctx.beginPath(); ctx.arc(cx, cy, R * 0.955, 0, 7); ctx.stroke();
 }
 
-// 裏：月桂の輪と、流れ落ちる三本の波
+// 裏：岩のあいだを落ちる滝と、足もとの青海波
 function drawFaceB(ctx, cx, cy, R) {
   ctx.fillStyle = g(118); ctx.beginPath(); ctx.arc(cx, cy, R * 1.04, 0, 7); ctx.fill();
-  // 月桂の葉
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 11; i++) {
-      const a = Math.PI / 2 + side * (0.32 + i * 0.235);
-      const r = R * 0.63;
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      for (const k of [-1, 1]) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(a + Math.PI / 2 + side * (0.5 + k * 0.62) + (side < 0 ? Math.PI : 0));
-        ctx.fillStyle = g(k > 0 ? 208 : 190);
-        ctx.beginPath(); ctx.ellipse(R * 0.075, 0, R * 0.092, R * 0.034, 0, 0, 7); ctx.fill();
-        ctx.restore();
-      }
-    }
+  const rIn = R * 0.64;
+  ctx.fillStyle = g(98); ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, 7); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, 7); ctx.clip();
+  // 両わきの岩
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = g(142);
+    ctx.beginPath(); ctx.moveTo(cx + s * R * 0.7, cy - R * 0.5); ctx.lineTo(cx + s * R * 0.24, cy - R * 0.4); ctx.lineTo(cx + s * R * 0.29, cy - R * 0.12); ctx.lineTo(cx + s * R * 0.23, cy + R * 0.08); ctx.lineTo(cx + s * R * 0.3, cy + R * 0.3); ctx.lineTo(cx + s * R * 0.7, cy + R * 0.3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = g(110); ctx.lineWidth = R * 0.018;
+    for (const [x0, y0, x1, y1] of [[0.3, -0.36, 0.44, -0.1], [0.32, -0.06, 0.5, 0.12], [0.46, -0.34, 0.58, -0.02]]) { ctx.beginPath(); ctx.moveTo(cx + s * R * x0, cy + R * y0); ctx.lineTo(cx + s * R * x1, cy + R * y1); ctx.stroke(); }
   }
-  ctx.strokeStyle = g(180); ctx.lineWidth = R * 0.016;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 0.63, Math.PI / 2 + 0.25, Math.PI / 2 + 2.85); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, cy, R * 0.63, Math.PI / 2 - 2.85, Math.PI / 2 - 0.25); ctx.stroke();
-  // 中央の盾形のくぼみ
-  ctx.fillStyle = g(98); ctx.beginPath(); ctx.arc(cx, cy, R * 0.4, 0, 7); ctx.fill();
-  ctx.strokeStyle = g(196); ctx.lineWidth = R * 0.024; ctx.beginPath(); ctx.arc(cx, cy, R * 0.41, 0, 7); ctx.stroke();
-  // 三本の波
+  // 滝：太さの違う 5 本の筋
   ctx.lineCap = 'round';
-  for (let j = 0; j < 3; j++) {
-    const yy = cy - R * 0.17 + j * R * 0.15;
-    ctx.strokeStyle = g(232 - j * 14); ctx.lineWidth = R * 0.062;
-    ctx.beginPath();
-    for (let t = 0; t <= 24; t++) {
-      const u = t / 24, x = cx + (u - 0.5) * R * (0.56 - j * 0.07);
-      const y = yy + Math.sin(u * Math.PI * 2.2 + j * 0.9) * R * 0.045;
-      ctx[t ? 'lineTo' : 'moveTo'](x, y);
-    }
-    ctx.stroke();
+  [[-0.17, 0.05, 208], [-0.085, 0.062, 232], [0.005, 0.05, 214], [0.09, 0.062, 236], [0.172, 0.045, 206]].forEach(([x, w, v], i) => {
+    ctx.strokeStyle = g(v); ctx.lineWidth = R * w;
+    ctx.beginPath(); ctx.moveTo(cx + R * x * 0.86, cy - R * (0.44 + (i % 2) * 0.05)); ctx.quadraticCurveTo(cx + R * x * 0.95, cy - R * 0.2, cx + R * x * 1.1, cy + R * (0.16 + (i % 2) * 0.04)); ctx.stroke();
+  });
+  // 青海波
+  for (let row = 0; row < 4; row++) for (let i = -5; i <= 5; i++) {
+    const x = cx + (i + (row % 2) * 0.5) * R * 0.2, y = cy + R * (0.33 + row * 0.09);
+    [[0.1, 206], [0.076, 112], [0.052, 214], [0.026, 120]].forEach(([r, v]) => { ctx.fillStyle = g(v); ctx.beginPath(); ctx.arc(x, y, R * r, 0, 7); ctx.fill(); });
   }
-  // 雫
-  ctx.fillStyle = g(226);
-  ctx.beginPath(); ctx.moveTo(cx, cy + R * 0.2); ctx.quadraticCurveTo(cx + R * 0.075, cy + R * 0.32, cx, cy + R * 0.345);
-  ctx.quadraticCurveTo(cx - R * 0.075, cy + R * 0.32, cx, cy + R * 0.2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = g(196); ctx.lineWidth = R * 0.024; ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, 7); ctx.stroke();
   // 文字と外周
   ctx.fillStyle = g(208);
-  arcText(ctx, 'FOR AMUSEMENT ONLY', cx, cy, R * 0.775, Math.PI / 2, R * 0.098, 1.12, true);
-  star(ctx, cx, cy - R * 0.775, R * 0.075, R * 0.03, 5); ctx.fill();
+  arcText(ctx, 'FOR AMUSEMENT ONLY', cx, cy, R * 0.775, Math.PI / 2, R * 0.088, 1.12, true);
+  for (const [dx, r] of [[0, 0.07], [-0.13, 0.045], [0.13, 0.045]]) lozenge(ctx, cx + R * dx, cy - R * 0.775, R * r);
   // 外周の刻み
   ctx.strokeStyle = g(196); ctx.lineWidth = R * 0.012;
   for (let i = 0; i < 96; i++) {

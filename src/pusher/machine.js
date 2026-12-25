@@ -4,9 +4,12 @@ import { L, trayFrontZ } from './layout.js';
 import { ledStrip, themeColor, ledTime, THEME_SPEED } from './leds.js';
 import { buildStation, buildShell, buildFrontGlass, glassMaterial } from './cabinet.js';
 import { buildCoinGeometry } from './coins.js';
-import { orbGeometryLite, orbMaterial, TubeOrbs } from './orbs.js';
+import { orbGeometryLite, orbMaterial, SupplyOrbs } from './orbs.js';
+import { buildCroon } from './croonview.js';
+import { buildTowerBase } from './towerview.js';
 import * as TX from './textures.js';
-import { mergeStatic } from './merge.js';
+import { mergeStatic, mergeFlat } from './merge.js';
+import { buildShipRing } from './ship.js';
 import piles from './neighbor-state.json';
 
 export const NEIGHBOR_LAYER = 3; // 隣の席（映り込みの撮影や鏡には写さない）
@@ -35,7 +38,8 @@ export function buildTower(renderer) {
   };
   // 芯の柱と、看板の裏の箱
   hex(10, -10, L.WALL_TOP + 6, black);
-  const SIGN_A = 22, SY0 = 29.3, SY1 = 36.1, sw = 2 * SIGN_A * Math.tan(Math.PI / 6);
+  // 看板は、宝船の走路の上（走路は、液晶の上の高さを塔に沿ってひとまわりする）
+  const SIGN_A = 22, SY0 = 35.2, SY1 = 42.0, sw = 2 * SIGN_A * Math.tan(Math.PI / 6);
   hex(SIGN_A - 0.15, SY0 - 0.9, SY1 + 0.9, black);
   // 看板の下の、塔の足もと（将来のボール抽選の場所。いまは暗い台だけ）
   hex(26, -10, 8, black);
@@ -45,64 +49,35 @@ export function buildTower(renderer) {
     const f = new THREE.Group(); f.rotation.y = (i * Math.PI) / 3; g.add(f);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(sw - 0.5, SY1 - SY0), signMat);
     face.position.set(0, (SY0 + SY1) / 2, SIGN_A); f.add(face);
-    // 上下のメッキの枠と、流れる LED
+    // 上下のメッキの枠と、看板を縁取る電球の列（粒の見える電飾は、台の中でここだけ）
     for (const [y, h] of [[SY0 - 0.2, 0.4], [SY1 + 0.2, 0.4]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(sw, h, 0.7), chrome); b.position.set(0, y, SIGN_A + 0.1); f.add(b); }
-    for (const [y, ph] of [[SY0 - 0.85, 0], [SY1 + 0.85, 1.6]]) { const l = ledStrip({ w: sw - 0.6, h: 0.8, count: 26, speed: 2.8, phase: ph + i, gain: 5, wave: 0.55, white: 0.35 }); l.position.set(0, y, SIGN_A + 0.02); f.add(l); }
+    for (const [y, ph] of [[SY0 - 0.85, 0], [SY1 + 0.85, 1.6]]) { const l = ledStrip({ w: sw - 0.6, h: 0.8, count: 26, kind: 'bulb', speed: 1.6, phase: ph + i, gain: 4.2, idle: 0.22 }); l.position.set(0, y, SIGN_A + 0.02); f.add(l); }
     // 角の柱（看板どうしの合わせ目）
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, SY1 - SY0 + 2.6, 12), chrome);
     post.position.set(sw / 2, (SY0 + SY1) / 2, SIGN_A); f.add(post);
     // てっぺんの灯り（庇の穴から上へ抜ける）
-    const lant = ledStrip({ w: 2 * 13 * Math.tan(Math.PI / 6) - 0.3, h: 5.4, count: 9, speed: 1.4, phase: i * 1.05, gain: 3.6, wave: 0.9, white: 0.2 });
+    const lant = ledStrip({ w: 2 * 13 * Math.tan(Math.PI / 6) - 0.3, h: 5.4, count: 5, kind: 'bar', speed: 2, phase: i * 1.05, gain: 2.6, idle: 0.45 });
     lant.position.set(0, SY1 + 4.2, 13); f.add(lant);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(2 * 13 * Math.tan(Math.PI / 6) + 0.4, 0.5, 0.8), chrome);
     cap.position.set(0, SY1 + 1.35, 13.1); f.add(cap);
     // 看板の下面の白い灯り（液晶の枠の上を照らして見える）
-    const under = ledStrip({ w: sw - 2, h: 1.0, count: 20, mode: 2, gain: 3.5 });
+    const under = ledStrip({ w: sw - 2, h: 0.6, kind: 'tube', gain: 3, idle: 0.5, tint: '#fff0dc' });
     under.rotation.x = Math.PI / 2; under.position.set(0, SY0 - 0.92, SIGN_A - 1.2); f.add(under);
   }
-  hex(12.9, SY1 + 0.9, L.WALL_TOP + 5, black);
+  hex(12.9, SY1 + 0.9, L.WALL_TOP + 7, black);
+  // 塔の胴（宝船の走路の内側）：黒い艶の六角の胴。上下にメッキの輪、上の縁に細い管の灯り。走路のレールを受ける腕は、ここから出る
+  const DRUM_A = 25.4, DY0 = L.LCD_TOP_Y + 0.9, DY1 = SY0 - 0.9, dw = 2 * DRUM_A * Math.tan(Math.PI / 6);
+  hex(DRUM_A, DY0, DY1, black);
+  for (let i = 0; i < 6; i++) {
+    const f = new THREE.Group(); f.rotation.y = (i * Math.PI) / 3; g.add(f);
+    for (const y of [DY0 + 0.15, DY1 - 0.15]) { const b = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.3, 0.3, 0.3), chrome); b.position.set(0, y, DRUM_A + 0.05); f.add(b); }
+    const l = ledStrip({ w: dw - 1, h: 0.3, kind: 'tube', phase: i * 0.9, gain: 2.6, idle: 0.4, role: [1, 0, 0] });
+    l.position.set(0, DY1 - 0.6, DRUM_A + 0.03); f.add(l);
+  }
+  g.position.set(0, 0, 0); // レールは台の座標で作るので、塔の位置を戻してから足す
+  for (const ch of g.children) ch.position.z += L.CENTER_Z;
+  g.add(buildShipRing(renderer, { drumA: DRUM_A }));
   return mergeStatic(g);
-}
-
-// オーブがたまる筒：ガラスの筒、メッキの台と笠、まわりの 3 本の支柱、足もとの光る輪
-export function buildTube(envCube, layerGlass) {
-  const g = new THREE.Group();
-  g.position.set(L.TUBE_X, 0, L.TUBE_Z);
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, metalness: 1, roughness: 0.07 });
-  const y0 = L.DECK_Y, base = y0 + 1.5, top = L.TUBE_Y - L.BALL_R + 5 * (L.BALL_R * 2 + 0.04) + 1.4, R = L.TUBE_R + 0.2;
-  const cyl = (r0, r1, h, y, mat = chrome, seg = 32) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat); m.position.y = y; g.add(m); return m; };
-  cyl(3.5, 3.8, 0.6, y0 + 0.3);
-  cyl(2.7, 3.3, 0.5, y0 + 0.85);
-  cyl(R + 0.25, R + 0.3, 0.45, base - 0.2);
-  cyl(R + 0.3, R + 0.25, 0.5, top + 0.25);
-  cyl(1.2, R + 0.2, 1.0, top + 1.0);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 14), chrome); knob.position.y = top + 1.9; g.add(knob);
-  for (let i = 0; i < 3; i++) { const a = Math.PI / 2 + (i * Math.PI * 2) / 3; const rod = cyl(0.14, 0.14, top - base, (top + base) / 2, chrome, 8); rod.position.x = Math.cos(a) * (R + 0.42); rod.position.z = Math.sin(a) * (R + 0.42); }
-  const midRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.42, 0.12, 8, 40), chrome); midRing.rotation.x = Math.PI / 2; midRing.position.y = (top + base) / 2; g.add(midRing);
-  // 足もとの光る輪と、筒の底の明かり
-  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.8, 2.4) });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.05, 0.17, 10, 48), ringMat); ring.rotation.x = Math.PI / 2; ring.position.y = y0 + 0.72; g.add(ring);
-  const discMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.5, 1.2) });
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(R - 0.1, 32), discMat); disc.rotation.x = -Math.PI / 2; disc.position.y = base + 0.04; g.add(disc);
-  // ガラスの筒
-  const glassMat = glassMaterial(envCube, { gain: 0.9, lod: 0, smear: 0.5, tint: 1 });
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R, R, top - base, 40, 1, true), glassMat);
-  mergeStatic(g);
-  glass.position.y = (top + base) / 2; glass.renderOrder = 9; glass.layers.set(layerGlass); g.add(glass);
-  const state = { glow: 0, target: 0 };
-  const tmp = new THREE.Color();
-  return {
-    group: g, ring, glassMat, state,
-    setFull(on) { state.target = on ? 1 : 0; },
-    update(dt) {
-      state.glow += (state.target - state.glow) * (1 - Math.exp(-dt * 8));
-      const k = state.glow, blink = 0.6 + 0.4 * Math.sin(ledTime.value * 22);
-      themeColor(ledTime.value * THEME_SPEED + 0.1, tmp);
-      ringMat.color.setRGB(tmp.r * 2.2 + k * 4 * blink, tmp.g * 2.2 + k * 3.2 * blink, tmp.b * 2.2 + k * 1.5 * blink);
-      discMat.color.setRGB(0.25 + k * 3 * blink, 0.5 + k * 2.4 * blink, 1.2 + k * 1.0 * blink);
-      glassMat.uniforms.uGlow.value.setRGB(0.16 * k * blink, 0.12 * k * blink, 0.04 * k * blink);
-    },
-  };
 }
 
 // 隣の席のメダルの山：焼いておいた並びを、そのまま置く。上段のメダルだけ、押し板の往復に合わせて前後に動かす（物理は回さない）
@@ -139,7 +114,7 @@ class NeighborCoins {
     const z = trayFrontZ(t + this.timeOffset);
     if (!animate) return z;
     const shift = z - this.pile.trayZ; // いちばん前に出た位置からの後退量（0 以下）
-    const back = L.BACK_Z + L.COIN_R + 0.1;
+    const back = L.BACK_Z + L.BACK_FACE + L.COIN_R + 0.1;
     const arr = this.mesh.instanceMatrix.array;
     for (const i of this.riders) {
       const c = this.pile.coins[i];
@@ -154,7 +129,7 @@ class NeighborCoins {
 // 隣の席を 1 つ作る。dir = +1（右隣）/ -1（左隣）
 export function buildNeighbor(renderer, occlusion, dir, { screenTexture, sideGlassMat, lcdGlassMat, frontGlassMat, envCube, coinTex, pileIndex }) {
   const { pivot, inner } = seatGroup(dir);
-  const st = buildStation(renderer, occlusion, { lite: true, screenTexture, sideGlassMat, lcdGlassMat });
+  const st = buildStation(renderer, occlusion, { lite: true, screenTexture, sideGlassMat, lcdGlassMat, seatNo: ((L.SEAT_NO - 1 + dir + L.SEATS) % L.SEATS) + 1 });
   inner.add(st.root);
   inner.add(buildFrontGlass(frontGlassMat));
   const pile = piles[pileIndex % piles.length];
@@ -164,11 +139,10 @@ export function buildNeighbor(renderer, occlusion, dir, { screenTexture, sideGla
     const m = new THREE.Mesh(orbGeometryLite, orbMaterial(b[3]));
     m.position.set(b[0], b[1], b[2]); inner.add(m);
   }
-  const tube = buildTube(envCube, NEIGHBOR_LAYER);
-  inner.add(tube.group);
-  const tubeOrbs = new TubeOrbs(tube.group, 5, NEIGHBOR_LAYER);
-  for (let k = 0; k < (dir < 0 ? 3 : 1); k++) { tubeOrbs.add((k * 2 + (dir < 0 ? 1 : 0)) % 4); }
-  for (let k = 0; k < 90; k++) tubeOrbs.update(1 / 60); // 落ち着かせておく
+  new SupplyOrbs(inner, dir < 0 ? [2, 0, 3, 1] : [1, 0, 2, 3], { lite: true }); // 供給の筒（飾り。動かない）
+  // 小クルーンの皿と筒（飾り。動かない）。左隣のぶんは、自分の席の左の境に立つ
+  inner.add(buildCroon(renderer, { lite: true, balls: dir < 0 ? [1, 3, 0] : [2] }).group);
+  inner.add(buildTowerBase(renderer, { lite: true }).group);
   pivot.traverse((ob) => {
     if (!ob.isMesh) return;
     ob.layers.set(NEIGHBOR_LAYER);
@@ -176,16 +150,16 @@ export function buildNeighbor(renderer, occlusion, dir, { screenTexture, sideGla
     const t = ob.geometry.attributes.aLedTint;
     if (t) { for (let i = 0; i < t.count; i++) t.setW(i, 0); t.needsUpdate = true; }
   });
+  mergeFlat(pivot); // 無地の部品をまとめる（隣の席は、押し板のほかは動かない）
   // この席のフィールドを照らす明かり（影は落とさない）
   const light = new THREE.SpotLight(0xfff4e6, 900, 95, 0.6, 0.6, 2);
   light.position.set(0, L.WALL_TOP - 0.6, -2);
   light.target.position.set(0, 0, 1);
   inner.add(light, light.target);
   return {
-    pivot, station: st, coins, tube, light, dir,
+    pivot, station: st, coins, light, dir,
     update(t, dt, animate) {
       st.tray.position.z = coins.update(t, animate);
-      tube.update(dt);
     },
   };
 }

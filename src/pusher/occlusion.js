@@ -94,6 +94,9 @@ export class HeightOcclusion {
             float occ = 0.0;
             // 面の少し外側から調べる（自分自身を数えない）
             vec3 p = w + n * 0.04;
+            // 立った面（積んだメダルの縁、塔の側面）は、面の裏側＝自分の入っている山を数えない。面の向いている側にあるものだけが、空をふさぐ
+            float side = 1.0 - smoothstep(0.45, 0.8, abs(n.y));
+            vec2 nh = n.xz / (length(n.xz) + 1e-4);
             for (int i = 0; i < 12; i++) {
               float fi = (float(i) + 0.5) / 12.0;
               float r = mix(0.12, 2.6, fi * fi);
@@ -105,6 +108,7 @@ export class HeightOcclusion {
               // 水平からの仰角で見た遮り
               float block = clamp(dh / (r * 0.6 + 0.04), 0.0, 1.0);
               // 遠くの高いもの（壁など）は効かせすぎない
+              block *= mix(1.0, smoothstep(0.05, 0.5, dot(o / r, nh)), side);
               occ += block * mix(1.0, 0.45, fi);
             }
             occ /= 12.0 * 0.5;

@@ -43,12 +43,12 @@ export class SegmentDisplay {
     const W = cv.width, H = cv.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#050101'; ctx.fillRect(0, 0, W, H);
-    const pad = H * 0.14, dh = H - pad * 2, dw = dh * 0.56, gap = (W - pad * 2 - dw * digits) / (digits - 1), t = dh * 0.115;
+    const pad = H * 0.14, dh = H - pad * 2, dw = dh * 0.56, gap = dh * 0.2, t = dh * 0.125, x0 = (W - dw * digits - gap * (digits - 1)) / 2; // 桁は詰めて、窓のまんなかに並べる
     const s = String(v);
     for (let i = 0; i < digits; i++) {
       const ch = s[i - (digits - s.length)];
       const on = ch === undefined ? '' : DIGITS[+ch];
-      ctx.setTransform(1, 0, -0.09, 1, pad + i * (dw + gap) + dh * 0.06, pad);
+      ctx.setTransform(1, 0, -0.09, 1, x0 + i * (dw + gap) + dh * 0.045, pad);
       for (const seg of 'abcdefg') {
         segPath(ctx, seg, dw, dh, t);
         if (on.includes(seg)) {
@@ -58,7 +58,7 @@ export class SegmentDisplay {
           // 中心は白っぽく飛ぶ
           ctx.globalAlpha = 0.35; ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1;
         } else {
-          ctx.fillStyle = '#1c0705'; ctx.fill();
+          ctx.fillStyle = '#140807'; ctx.fill();
         }
       }
     }

@@ -1,7 +1,7 @@
 // 初期状態を作る道具：メダルを降らせ、投入口から入れ続けて「入れた分だけ落ちる」釣り合いまで回し、
 // さらにスロットの払い出しも込みでしばらく遊んだあとの状態を保存する。隣の席に飾るメダルの山（動かさない見た目だけのもの）も一緒に作る。
 // 使い方：node src/pusher/tools/bake.mjs
-import RAPIER from '@dimforge/rapier3d-compat';
+import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { writeFileSync } from 'node:fs';
 import { SUBSTEP } from '../physics.js';
 import { PusherSim } from '../sim.js';
@@ -40,11 +40,17 @@ steps(14, (i) => {
 });
 // 2) 投入口から入れ続ける。30 秒ごとに出入りを見る
 const every = Math.round(0.4 / SUBSTEP);
-const feed = () => sim.insertCoin((rnd() - 0.5) * 2 * (L.WALL_X - 2.4));
+// 遊ぶときと同じ投入レーンから入れる（口が違うと、山の付きかたが変わる）。前の回に向けておいた側へ入れてから、次の狙いへ首を振る
+let aimSide = 1;
+const feed = () => {
+  sim.laneInsert(aimSide);
+  const x = (rnd() - 0.5) * 2 * (L.WALL_X - 1.8);
+  aimSide = x < 0 ? -1 : 1; sim.laneAim(aimSide, x);
+};
 let fed = 0, lastOut = 0, lastFed = 0;
 const fell = () => out.filter((e) => e.type === 'coin').length;
 for (let block = 0; block < 12; block++) {
-  steps(30, (i) => { if (i % every === 0 && feed()) fed++; });
+  steps(30, (i) => { if (i % every === 0) { feed(); fed++; } });
   const o = fell();
   console.log(`t=${ph.time.toFixed(0)} coins=${ph.coins.length} in=${fed - lastFed} out=${o - lastOut}`);
   const balanced = o - lastOut >= (fed - lastFed) * 0.9;
@@ -54,16 +60,17 @@ for (let block = 0; block < 12; block++) {
 // 3) スロット込みで遊ぶ（5 分）。そのあと、払い出しが残っていない区切りまで待つ
 sim.game = game;
 steps(300, (i) => { if (i % every === 0) feed(); });
-for (let i = 0; i < 400 && (game.state !== 'idle' || game.payoutQueue > 0 || game.hold > 0 || game.tubeBusy > 0); i++) steps(0.5, (j) => { if (j % every === 0) feed(); });
+for (let i = 0; i < 400 && (game.state !== 'idle' || game.yoi.active || game.yoi.pending || sim.owed > 0 || game.hold > 0 || game.tubeBusy > 0); i++) steps(0.5, (j) => { if (j % every === 0) feed(); });
 sim.game = null;
 console.log(`遊んだあと: coins=${ph.coins.length} balls=${ph.balls.length}`, game.stats);
 // 4) オーブを置き、足さずに回して落ち着かせる
 while (ph.balls.length) { ph.world.removeRigidBody(ph.balls.pop().body); }
-const place = () => { ph.addBall(-8, 6.5, 4.5, 0); ph.addBall(7, 6.5, 2, 1); ph.addBall(1.5, 9, -8, 2); };
+// オーブはレールから下段にしか出ないので、置くのも下段だけ
+const place = () => { ph.addBall(-9, 6.5, 5.5, 0); ph.addBall(6.5, 6.5, 2.6, 1); };
 place();
 steps(L.TRAY_PERIOD * 4);
 // 落ち着くまでに落ちてしまったら、置き直す
-for (let k = 0; k < 5 && ph.balls.length < 3; k++) { while (ph.balls.length) ph.world.removeRigidBody(ph.balls.pop().body); place(); steps(L.TRAY_PERIOD * (3 + k * 0.37)); }
+for (let k = 0; k < 5 && ph.balls.length < 2; k++) { while (ph.balls.length) ph.world.removeRigidBody(ph.balls.pop().body); place(); steps(L.TRAY_PERIOD * (3 + k * 0.37)); }
 
 let stand = 0, maxY = 0;
 for (const { body } of ph.coins) {
@@ -82,6 +89,7 @@ for (let k = 0; k < 2; k++) {
   sim.game = game;
   steps(70 + k * 13, (i) => { if (i % every === 0) feed(); });
   sim.game = null;
+  steps(1.5); // レーンに残ったメダルが、落ちて寝るまで
   // いちばん前に出る瞬間（sin = 1）まで進める
   const phase = (ph.time / L.TRAY_PERIOD) % 1;
   steps(((1.25 - phase) % 1) * L.TRAY_PERIOD);

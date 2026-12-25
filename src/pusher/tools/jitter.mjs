@@ -1,7 +1,7 @@
 // 震えの確認：押し板を動かした状態と止めた状態で、「ほぼ止まっているのに回っている」メダルを数える
 // 使い方：node src/pusher/tools/jitter.mjs '{"iter":8}'
 globalThis.__physOpt = JSON.parse(process.argv[2] || '{}');
-const RAPIER = (await import('@dimforge/rapier3d-compat')).default;
+const RAPIER = (await import('@dimforge/rapier3d-simd-compat')).default;
 const { readFileSync } = await import('node:fs');
 const { PusherPhysics, SUBSTEP } = await import('../physics.js');
 await RAPIER.init();

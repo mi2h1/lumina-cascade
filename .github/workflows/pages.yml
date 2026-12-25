@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    # 公開するのは lumina-cascade だけ（作業用の非公開リポジトリでは動かさない）
+    if: github.repository == 'mi2h1/lumina-cascade'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
